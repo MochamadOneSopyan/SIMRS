@@ -1,82 +1,93 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import api from '../services/api';
+import { useResource } from '../lib/useResource';
+import { useToast } from '../lib/toast';
+import { clock, errorText, shortDate } from '../lib/format';
+import { Alert, Button, ChoicePills, Field, PageHeader, PatientCell, Status, VisitKind } from '../components/ui';
+import DataTable from '../components/DataTable';
+
+const EMPTY_FORM = { id_pasien: '', id_dokter: '', id_poli: '', jenis_kunjungan: 'Rawat Jalan', keluhan: '' };
+const KINDS = ['Rawat Jalan', 'Rawat Inap', 'IGD'].map((value) => ({ value, label: value }));
+
+const COLUMNS = [
+  { label: 'Pasien', render: (k) => <PatientCell name={k.nama_pasien} rm={k.no_rm} /> },
+  { label: 'Waktu', className: 'whitespace-nowrap', render: (k) => <span>{shortDate(k.tgl_kunjungan)}, <span className="data">{clock(k.tgl_kunjungan)}</span></span> },
+  { label: 'Poli dan dokter', render: (k) => <span className="block"><span className="block">{k.nama_poli}</span><span className="block text-sm text-muted">{k.nama_dokter}</span></span> },
+  { label: 'Jenis', render: (k) => <VisitKind value={k.jenis_kunjungan} /> },
+  { label: 'Status', render: (k) => <Status value={k.status} /> },
+];
 
 export default function KunjunganPage() {
-  const [pasien, setPasien] = useState([]);
-  const [dokter, setDokter] = useState([]);
-  const [kunjungan, setKunjungan] = useState([]);
-  const [form, setForm] = useState({ id_pasien: '', id_dokter: '', id_poli: '', jenis_kunjungan: 'Rawat Jalan', keluhan: '' });
+  const pasien = useResource('/pasien');
+  const dokter = useResource('/dokter');
+  const kunjungan = useResource('/kunjungan/laporan');
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(EMPTY_FORM);
 
-  const loadAll = () => {
-    api.get('/pasien').then((r) => setPasien(r.data));
-    api.get('/dokter').then((r) => setDokter(r.data));
-    api.get('/kunjungan/laporan').then((r) => setKunjungan(r.data));
-  };
-  useEffect(() => { loadAll(); }, []);
+  const selectedDokter = dokter.data.find((d) => String(d.id_dokter) === String(form.id_dokter));
 
   const handleDokterChange = (id_dokter) => {
-    const selected = dokter.find((d) => String(d.id_dokter) === String(id_dokter));
+    const selected = dokter.data.find((d) => String(d.id_dokter) === String(id_dokter));
     setForm({ ...form, id_dokter, id_poli: selected ? selected.id_poli : '' });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await api.post('/kunjungan', form);
-    setForm({ id_pasien: '', id_dokter: '', id_poli: '', jenis_kunjungan: 'Rawat Jalan', keluhan: '' });
-    loadAll();
+    setError('');
+    setBusy(true);
+    try {
+      const res = await api.post('/kunjungan', form);
+      toast(res.data.message);
+      setForm(EMPTY_FORM);
+      kunjungan.reload();
+    } catch (err) {
+      setError(errorText(err, 'Kunjungan belum tersimpan. Coba lagi.'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <div className="space-y-6">
-      <h2 className="text-3xl font-bold">Pendaftaran Kunjungan Poliklinik</h2>
+    <div>
+      <PageHeader title="Pendaftaran poli" />
 
-      <form onSubmit={handleSubmit} className="m3-card p-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-        <select value={form.id_pasien} onChange={(e) => setForm({ ...form, id_pasien: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required>
-          <option value="">-- Pilih Pasien --</option>
-          {pasien.map((p) => <option key={p.id_pasien} value={p.id_pasien}>{p.no_rm} - {p.nama_pasien}</option>)}
-        </select>
+      <div className="grid xl:grid-cols-[360px_minmax(0,1fr)] gap-5 items-start">
+        <form onSubmit={handleSubmit} className="on-raised rounded-3xl bg-surface-2 p-5 sm:p-7 space-y-5 xl:sticky xl:top-8">
+          <h2 className="text-xl font-bold">Kunjungan baru</h2>
+          <Field label="Pasien">
+            <select className="field" value={form.id_pasien} onChange={(e) => setForm({ ...form, id_pasien: e.target.value })} required>
+              <option value="">Pilih pasien</option>
+              {pasien.data.map((p) => <option key={p.id_pasien} value={p.id_pasien}>{p.nama_pasien} ({p.no_rm})</option>)}
+            </select>
+          </Field>
+          <Field label="Dokter" hint={selectedDokter && (selectedDokter.jadwal ? `Praktik ${selectedDokter.jadwal}` : 'Jadwal dokter ini belum diatur')}>
+            <select className="field" value={form.id_dokter} onChange={(e) => handleDokterChange(e.target.value)} required>
+              <option value="">Pilih dokter</option>
+              {dokter.data.map((d) => <option key={d.id_dokter} value={d.id_dokter}>{d.nama_dokter} ({d.nama_poli})</option>)}
+            </select>
+          </Field>
+          <div className="[&_fieldset_label:not(:has(:checked))]:bg-root">
+            <ChoicePills legend="Jenis kunjungan" name="jenis_kunjungan" options={KINDS} value={form.jenis_kunjungan} onChange={(v) => setForm({ ...form, jenis_kunjungan: v })} />
+          </div>
+          <Field label="Keluhan utama">
+            <textarea rows={3} className="field" placeholder="Contoh: demam dan sakit kepala sejak 3 hari" value={form.keluhan} onChange={(e) => setForm({ ...form, keluhan: e.target.value })} required />
+          </Field>
+          {error && <Alert>{error}</Alert>}
+          <Button type="submit" busy={busy} className="w-full">Daftarkan kunjungan</Button>
+        </form>
 
-        <select value={form.id_dokter} onChange={(e) => handleDokterChange(e.target.value)} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required>
-          <option value="">-- Pilih Dokter & Poli --</option>
-          {dokter.map((d) => <option key={d.id_dokter} value={d.id_dokter}>{d.nama_dokter} ({d.nama_poli})</option>)}
-        </select>
-
-        <select value={form.jenis_kunjungan} onChange={(e) => setForm({ ...form, jenis_kunjungan: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm">
-          <option value="Rawat Jalan">Rawat Jalan</option>
-          <option value="Rawat Inap">Rawat Inap</option>
-          <option value="IGD">IGD</option>
-        </select>
-
-        <input placeholder="Keluhan Utama" value={form.keluhan} onChange={(e) => setForm({ ...form, keluhan: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required />
-
-        <button type="submit" className="md:col-span-4 py-3 rounded-full bg-[#007BFF] hover:bg-blue-600 text-white font-semibold glow-blue cursor-pointer">
-          Buat Tiket Kunjungan
-        </button>
-      </form>
-
-      <div className="m3-card p-6 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-800 text-slate-400 text-xs uppercase">
-              <th className="py-3 px-4">ID</th>
-              <th className="py-3 px-4">Pasien</th>
-              <th className="py-3 px-4">Poli / Dokter</th>
-              <th className="py-3 px-4">Jenis</th>
-              <th className="py-3 px-4">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {kunjungan.map((k) => (
-              <tr key={k.id_kunjungan} className="border-b border-slate-800/50">
-                <td className="py-3 px-4 font-mono">#{k.id_kunjungan}</td>
-                <td className="py-3 px-4">{k.no_rm} — {k.nama_pasien}</td>
-                <td className="py-3 px-4">{k.nama_poli} ({k.nama_dokter})</td>
-                <td className="py-3 px-4">{k.jenis_kunjungan}</td>
-                <td className="py-3 px-4 text-[#007BFF]">{k.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          title="Kunjungan"
+          resource={kunjungan}
+          rowKey="id_kunjungan"
+          columns={COLUMNS}
+          searchLabel="Cari pasien atau dokter"
+          searchText={(k) => `${k.nama_pasien} ${k.no_rm} ${k.nama_dokter} ${k.nama_poli}`}
+          filter={{ options: ['Menunggu', 'Diperiksa', 'Selesai', 'Batal'], match: (k) => k.status }}
+          empty="Belum ada kunjungan. Daftarkan yang pertama lewat formulir."
+        />
       </div>
     </div>
   );

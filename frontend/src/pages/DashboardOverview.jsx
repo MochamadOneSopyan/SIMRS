@@ -1,135 +1,88 @@
-import { useEffect, useState } from 'react';
-import { Users, Activity, AlertTriangle, Wallet, Search } from 'lucide-react';
-import api from '../services/api';
+import { useResource } from '../lib/useResource';
+import { rupiah, shortDate } from '../lib/format';
+import { AnimatedNumber, DbName, LoadError, PageHeader, PatientCell, Status, VisitKind } from '../components/ui';
+import DataTable from '../components/DataTable';
+import VisitPulse from '../components/VisitPulse';
+
+const COLUMNS = [
+  { label: 'Pasien', render: (r) => <PatientCell name={r.nama_pasien} rm={r.no_rm} /> },
+  { label: 'Tanggal', className: 'whitespace-nowrap', render: (r) => shortDate(r.tgl_kunjungan) },
+  { label: 'Poli', className: 'whitespace-nowrap', render: (r) => r.nama_poli },
+  { label: 'Dokter', render: (r) => r.nama_dokter },
+  { label: 'Jenis', render: (r) => <VisitKind value={r.jenis_kunjungan} /> },
+  { label: 'Diagnosa', render: (r) => r.diagnosa || <span className="text-muted">Belum ada</span> },
+  { label: 'Status', render: (r) => <Status value={r.status} /> },
+];
+
+function Stat({ label, alert = false, children }) {
+  return (
+    <div>
+      <dt className="text-[15px] text-muted">{label}</dt>
+      <dd className={`mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums ${alert ? 'text-orange' : ''}`}>{children}</dd>
+    </div>
+  );
+}
 
 export default function DashboardOverview() {
-  const [stats, setStats] = useState({
-    total_pasien: 0,
-    total_kunjungan: 0,
-    stok_kritis: 0,
-    total_pendapatan: 0,
-  });
-  const [laporan, setLaporan] = useState([]);
-  const [search, setSearch] = useState('');
+  const stats = useResource('/dashboard/stats');
+  const laporan = useResource('/kunjungan/laporan');
 
-  useEffect(() => {
-    api.get('/dashboard/stats').then((res) => setStats(res.data)).catch(() => {});
-    api.get('/kunjungan/laporan').then((res) => setLaporan(res.data)).catch(() => {});
-  }, []);
-
-  const filtered = laporan.filter(
-    (item) =>
-      item.nama_pasien.toLowerCase().includes(search.toLowerCase()) ||
-      item.no_rm.toLowerCase().includes(search.toLowerCase()) ||
-      item.nama_poli.toLowerCase().includes(search.toLowerCase())
-  );
+  const { total_pasien = 0, total_kunjungan = 0, stok_kritis = 0, total_pendapatan = 0, poli_stats = [] } = stats.data;
+  const busiest = Math.max(1, ...poli_stats.map((p) => p.jumlah));
+  const poliByLoad = [...poli_stats].sort((a, b) => b.jumlah - a.jumlah);
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-3xl font-bold">Dashboard & Database View</h2>
-        <p className="text-slate-400 text-sm mt-1">
-          Ringkasan real-time dan laporan gabungan dari <code className="text-[#007BFF]">v_laporan_kunjungan</code>
-        </p>
-      </div>
+    <div>
+      <PageHeader title="Dashboard" />
 
-      {/* Bento Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-        <div className="m3-card p-6">
-          <div className="flex items-center justify-between text-slate-400 mb-3">
-            <span className="text-xs uppercase tracking-wider">Total Pasien</span>
-            <Users className="w-5 h-5 text-[#007BFF]" />
-          </div>
-          <p className="text-3xl font-extrabold font-mono">{stats.total_pasien}</p>
-        </div>
-
-        <div className="m3-card p-6">
-          <div className="flex items-center justify-between text-slate-400 mb-3">
-            <span className="text-xs uppercase tracking-wider">Total Kunjungan</span>
-            <Activity className="w-5 h-5 text-[#007BFF]" />
-          </div>
-          <p className="text-3xl font-extrabold font-mono">{stats.total_kunjungan}</p>
-        </div>
-
-        <div className="m3-card p-6">
-          <div className="flex items-center justify-between text-slate-400 mb-3">
-            <span className="text-xs uppercase tracking-wider">Obat Stok Kritis</span>
-            <AlertTriangle className="w-5 h-5 text-[#FF6B00]" />
-          </div>
-          <p className="text-3xl font-extrabold font-mono text-[#FF6B00]">{stats.stok_kritis}</p>
-        </div>
-
-        <div className="m3-card p-6">
-          <div className="flex items-center justify-between text-slate-400 mb-3">
-            <span className="text-xs uppercase tracking-wider">Pendapatan Lunas</span>
-            <Wallet className="w-5 h-5 text-emerald-400" />
-          </div>
-          <p className="text-2xl font-extrabold font-mono text-emerald-400">
-            Rp {Number(stats.total_pendapatan).toLocaleString('id-ID')}
+      <section className="panel p-5 sm:p-7 mb-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 mb-6">
+          <h2 className="text-xl font-bold">Denyut kunjungan</h2>
+          <p className="flex items-center gap-x-5 text-sm text-muted">
+            <span className="flex items-center gap-2"><span className="w-5 h-[3px] rounded bg-blue" /> Kunjungan per hari</span>
+            <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-orange" /> Ada pasien IGD</span>
           </p>
         </div>
+        {laporan.error && <LoadError onRetry={laporan.reload} />}
+        {laporan.loading && <div className="h-60 rounded-2xl bg-surface-2 animate-pulse" />}
+        {!laporan.loading && !laporan.error && <VisitPulse visits={laporan.data} />}
+      </section>
+
+      <div className="grid xl:grid-cols-[1.25fr_1fr] gap-5 mb-5">
+        <dl className="panel p-5 sm:p-7 grid grid-cols-2 gap-x-6 gap-y-7 content-center">
+          <Stat label="Pasien terdaftar"><AnimatedNumber value={total_pasien} /></Stat>
+          <Stat label="Total kunjungan"><AnimatedNumber value={total_kunjungan} /></Stat>
+          <Stat label="Pendapatan lunas"><AnimatedNumber value={Number(total_pendapatan)} format={rupiah} /></Stat>
+          <Stat label="Obat dengan stok di bawah 20" alert={stok_kritis > 0}><AnimatedNumber value={stok_kritis} /></Stat>
+        </dl>
+
+        <section className="panel p-5 sm:p-7">
+          <h2 className="text-xl font-bold mb-5">Beban tiap poli</h2>
+          <ul className="space-y-4">
+            {poliByLoad.map((poli) => (
+              <li key={poli.nama_poli} className="grid grid-cols-[7.5rem_1fr_2rem] items-center gap-3 text-[15px]">
+                <span>{poli.nama_poli}</span>
+                <span className="h-3">
+                  <span className="block h-full rounded-r bg-blue transition-[width] duration-700" style={{ width: `${(poli.jumlah / busiest) * 100}%` }} />
+                </span>
+                <span className="data text-right">{poli.jumlah}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
-      {/* Tabel v_laporan_kunjungan */}
-      <div className="m3-card p-6 space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h3 className="text-lg font-bold">Laporan Kunjungan Terpadu (VIEW)</h3>
-            <p className="text-xs text-slate-400">JOIN 5 Tabel: kunjungan, pasien, dokter, poliklinik, rekam_medis</p>
-          </div>
-          <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              placeholder="Cari No. RM / Pasien / Poli..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 rounded-full bg-[#090B10] border border-slate-800 text-sm focus:border-[#007BFF] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-slate-800 text-slate-400 text-xs uppercase">
-                <th className="py-3 px-4">No. RM</th>
-                <th className="py-3 px-4">Pasien</th>
-                <th className="py-3 px-4">Poliklinik</th>
-                <th className="py-3 px-4">Dokter</th>
-                <th className="py-3 px-4">Jenis</th>
-                <th className="py-3 px-4">Diagnosa</th>
-                <th className="py-3 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row) => (
-                <tr key={row.id_kunjungan} className="border-b border-slate-800/50 hover:bg-slate-800/30">
-                  <td className="py-3 px-4 font-mono text-[#007BFF]">{row.no_rm}</td>
-                  <td className="py-3 px-4 font-medium">{row.nama_pasien}</td>
-                  <td className="py-3 px-4">{row.nama_poli}</td>
-                  <td className="py-3 px-4 text-slate-300">{row.nama_dokter}</td>
-                  <td className="py-3 px-4">
-                    <span className={`px-2.5 py-1 rounded-full text-xs ${
-                      row.jenis_kunjungan === 'IGD'
-                        ? 'bg-[#FF6B00]/15 text-[#FF6B00]'
-                        : 'bg-[#007BFF]/15 text-[#007BFF]'
-                    }`}>
-                      {row.jenis_kunjungan}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-300">{row.diagnosa || '-'}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2.5 py-1 rounded-full text-xs bg-emerald-500/15 text-emerald-400">
-                      {row.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        title="Laporan kunjungan"
+        note={<>Dibaca dari view <DbName>v_laporan_kunjungan</DbName></>}
+        resource={laporan}
+        rowKey="id_kunjungan"
+        columns={COLUMNS}
+        searchLabel="Cari pasien, RM, atau poli"
+        searchText={(r) => `${r.nama_pasien} ${r.no_rm} ${r.nama_poli}`}
+        filter={{ options: ['Rawat Jalan', 'Rawat Inap', 'IGD'], match: (r) => r.jenis_kunjungan }}
+        empty="Belum ada kunjungan tercatat."
+      />
     </div>
   );
 }

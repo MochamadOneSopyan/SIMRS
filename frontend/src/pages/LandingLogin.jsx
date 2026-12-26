@@ -2,57 +2,40 @@ import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { motion } from 'framer-motion';
-import { Activity, ShieldCheck, Stethoscope, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import api from '../services/api';
+import { errorText } from '../lib/format';
+import { useResource } from '../lib/useResource';
+import { Alert, Button, Field, LoadError, Logo } from '../components/ui';
+import EcgMonitor from '../components/EcgMonitor';
+import DoctorSchedule from '../components/DoctorSchedule';
 
 gsap.registerPlugin(ScrollTrigger);
 
 export default function LandingLogin({ onLoginSuccess }) {
-  const containerRef = useRef(null);
-  const bgLayerRef = useRef(null);
-  const cardLayerRef = useRef(null);
+  const heroRef = useRef(null);
+  const traceRef = useRef(null);
+  const headlineRef = useRef(null);
 
-  const [username, setUsername] = useState('widi_admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [dokterList, setDokterList] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const doctors = useResource('/dokter');
 
   useEffect(() => {
-    // 1. Setup Lenis Smooth Scroll
-    const lenis = new Lenis({ duration: 1.2, smoothWheel: true });
-    function raf(time) {
-      lenis.raf(time);
-      requestAnimationFrame(raf);
-    }
-    requestAnimationFrame(raf);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
-    // 2. Setup GSAP Parallax Scrolling
+    const lenis = new Lenis({ autoRaf: true, anchors: true });
+    lenis.on('scroll', ScrollTrigger.update);
+
+    // Paralaks: garis EKG tertinggal, judul naik sedikit lebih cepat
     const ctx = gsap.context(() => {
-      gsap.to(bgLayerRef.current, {
-        yPercent: 35,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: containerRef.current,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: true,
-        },
-      });
-
-      gsap.to(cardLayerRef.current, {
-        y: -45,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: containerRef.current,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: true,
-        },
-      });
-    }, containerRef);
-
-    api.get('/dokter').then((res) => setDokterList(res.data)).catch(() => {});
+      const scrollTrigger = { trigger: heroRef.current, start: 'top top', end: 'bottom top', scrub: true };
+      gsap.to(traceRef.current, { y: 140, ease: 'none', scrollTrigger });
+      gsap.to(headlineRef.current, { y: -50, ease: 'none', scrollTrigger });
+    });
 
     return () => {
       ctx.revert();
@@ -63,139 +46,84 @@ export default function LandingLogin({ onLoginSuccess }) {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    setBusy(true);
     try {
       const res = await api.post('/auth/login', { username, password });
       localStorage.setItem('medcore_token', res.data.token);
       localStorage.setItem('medcore_user', JSON.stringify(res.data.user));
       onLoginSuccess(res.data.user);
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal terhubung ke server');
+      setError(errorText(err, 'Belum bisa masuk. Coba lagi.'));
+      setBusy(false);
     }
   };
 
   return (
-    <div ref={containerRef} className="min-h-screen bg-[#090B10] text-slate-100 relative overflow-hidden">
-      {/* Parallax Ambient Glow Layer */}
-      <div ref={bgLayerRef} className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-32 -left-32 w-[520px] h-[520px] rounded-full bg-[#007BFF]/15 blur-[130px]" />
-        <div className="absolute top-64 -right-24 w-[420px] h-[420px] rounded-full bg-[#FF6B00]/12 blur-[120px]" />
-      </div>
-
-      {/* Navbar */}
-      <nav className="relative z-10 max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#007BFF] flex items-center justify-center glow-blue">
-            <Activity className="w-5 h-5 text-white" />
-          </div>
-          <span className="font-bold text-xl tracking-tight">
-            MEDCORE <span className="text-[#FF6B00]">HIS</span>
-          </span>
+    <div className="overflow-x-clip">
+      <section ref={heroRef} className="relative lg:min-h-[100svh] flex flex-col overflow-hidden">
+        <div ref={traceRef} className="absolute inset-x-0 bottom-0 h-[46%] max-lg:top-52 max-lg:bottom-auto max-lg:h-56 pointer-events-none">
+          <EcgMonitor tone={error ? 'alert' : 'normal'} className="size-full" />
         </div>
-        <a href="#jadwal-section" className="text-sm text-slate-400 hover:text-white transition">
-          Jadwal Poliklinik & Dokter
-        </a>
-      </nav>
 
-      {/* Hero + Portal Login */}
-      <section className="relative z-10 max-w-7xl mx-auto px-6 pt-8 pb-24 grid lg:grid-cols-12 gap-12 items-center">
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="lg:col-span-7 space-y-6"
-        >
-          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#181E2C] border border-[#007BFF]/30 text-xs font-medium text-[#007BFF]">
-            <ShieldCheck className="w-4 h-4 text-[#FF6B00]" />
-            Sistem Basis Data II • MariaDB & Express Engine
-          </span>
-          <h1 className="text-4xl md:text-6xl font-extrabold leading-tight tracking-tight">
-            Orkestrasi Layanan <span className="text-[#007BFF]">Medis</span> &{' '}
-            <span className="text-[#FF6B00]">Farmasi</span> Real-Time.
-          </h1>
-          <p className="text-slate-400 text-lg max-w-xl leading-relaxed">
-            Terintegrasi langsung dengan 12 entitas relasional, Database View laporan kunjungan, serta Trigger validasi stok apotek otomatis.
-          </p>
-        </motion.div>
+        <div className="relative w-full max-w-[1360px] mx-auto px-5 sm:px-8 flex items-center justify-between h-20">
+          <Logo />
+          <a href="#jadwal" className="py-3 text-[15px] font-semibold text-muted hover:text-ice transition">Jadwal dokter</a>
+        </div>
 
-        {/* Material You Login Card */}
-        <motion.div
-          ref={cardLayerRef}
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.15 }}
-          className="lg:col-span-5 m3-card p-8 shadow-2xl"
-        >
-          <h2 className="text-2xl font-bold mb-1">Portal Autentikasi</h2>
-          <p className="text-sm text-slate-400 mb-6">Masuk menggunakan akun Admin, Dokter, Apoteker, atau Kasir.</p>
+        <div className="relative grow w-full max-w-[1360px] mx-auto px-5 sm:px-8 pt-4 pb-12 lg:pb-16 grid lg:grid-cols-[minmax(0,1fr)_420px] gap-x-16 gap-y-44">
+          <div ref={headlineRef} className="lg:pt-10">
+            <h1 className="text-[clamp(2.75rem,6.4vw,6rem)] leading-[0.98] tracking-[-0.045em]! font-extrabold max-w-[10.5em]">
+              Satu denyut untuk seluruh rumah sakit
+            </h1>
+            <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-muted max-lg:hidden">
+              Pendaftaran poli, rekam medis, kamar, apotek, dan kasir membaca basis data yang sama. Begitu satu bagian berubah, semua ikut tahu.
+            </p>
+          </div>
 
-          {error && (
-            <div className="mb-4 p-3 rounded-2xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 text-[#FF6B00] text-sm">
-              {error}
-            </div>
-          )}
+          <div className="self-start lg:self-center w-full max-w-[480px] on-raised rounded-[28px] bg-surface-2 p-6 sm:p-8">
+            <h2 className="text-2xl font-extrabold">Masuk</h2>
+            <p className="mt-1.5 mb-6 text-[15px] text-muted">Untuk admin, dokter, apoteker, dan kasir.</p>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-400 mb-2">Username</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-4 py-3.5 rounded-2xl bg-[#090B10] border border-slate-800 focus:border-[#007BFF] focus:outline-none text-white"
-                placeholder="Contoh: widi_admin"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wider text-slate-400 mb-2">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3.5 rounded-2xl bg-[#090B10] border border-slate-800 focus:border-[#007BFF] focus:outline-none text-white"
-                placeholder="••••••••"
-                required
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-3.5 rounded-full bg-[#007BFF] hover:bg-blue-600 text-white font-semibold flex items-center justify-center gap-2 glow-blue transition cursor-pointer"
-            >
-              Masuk ke Workspace <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-        </motion.div>
+            <form onSubmit={handleLogin} className="space-y-5">
+              {error && <Alert>{error}</Alert>}
+              <Field label="Username">
+                <input className="field" autoComplete="username" placeholder="Contoh: widi_admin" value={username} onChange={(e) => setUsername(e.target.value)} required />
+              </Field>
+              <div className="relative">
+                <Field label="Password">
+                  <input
+                    className="field pr-14!"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Masukkan password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </Field>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  className="absolute right-1 bottom-px size-11 grid place-items-center rounded-full text-muted hover:text-ice"
+                >
+                  {showPassword ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+                </button>
+              </div>
+              <Button type="submit" busy={busy} className="w-full min-h-[52px]">Masuk</Button>
+            </form>
+          </div>
+        </div>
       </section>
 
-      {/* Parallax Section 2: Jadwal Dokter Real-Time dari MySQL */}
-      <section id="jadwal-section" className="relative z-10 max-w-7xl mx-auto px-6 pb-24">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h3 className="text-2xl font-bold">Jadwal Praktik Dokter Aktif</h3>
-            <p className="text-slate-400 text-sm">Data langsung dari relasi tabel dokter, poliklinik & jadwal_dokter</p>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] text-xs font-mono">
-            LIVE MYSQL SYNC
-          </span>
-        </div>
-
-        <div className="grid md:grid-cols-3 gap-5">
-          {dokterList.map((dok) => (
-            <div key={dok.id_dokter} className="m3-card p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="px-3 py-1 rounded-full bg-[#007BFF]/15 text-[#007BFF] text-xs font-medium">
-                  {dok.nama_poli}
-                </span>
-                <Stethoscope className="w-4 h-4 text-[#FF6B00]" />
-              </div>
-              <h4 className="font-bold text-lg">{dok.nama_dokter}</h4>
-              <p className="text-xs text-slate-400 font-mono">{dok.no_str} • {dok.spesialisasi}</p>
-              <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-300">
-                {dok.jadwal || 'Jadwal belum diatur'}
-              </div>
-            </div>
-          ))}
-        </div>
+      <section id="jadwal" className="relative max-w-[1360px] mx-auto px-5 sm:px-8 pt-16 pb-28">
+        <h2 className="text-3xl sm:text-[2.75rem] leading-tight font-extrabold">Siapa yang praktik minggu ini</h2>
+        <p className="mt-3 mb-8 text-lg text-muted">Cek harinya sebelum datang.</p>
+        {doctors.error ? (
+          <div className="panel"><LoadError onRetry={doctors.reload} /></div>
+        ) : (
+          <DoctorSchedule doctors={doctors.data} />
+        )}
       </section>
     </div>
   );
