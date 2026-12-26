@@ -18,7 +18,7 @@ function Stat({ label, alert = false, children }) {
   return (
     <div>
       <dt className="text-[15px] text-muted">{label}</dt>
-      <dd className={`mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums ${alert ? 'text-orange' : ''}`}>{children}</dd>
+      <dd className={`mt-1 text-xl sm:text-3xl whitespace-nowrap font-extrabold tracking-tight tabular-nums ${alert ? 'text-orange' : ''}`}>{children}</dd>
     </div>
   );
 }
