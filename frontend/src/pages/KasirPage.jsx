@@ -6,7 +6,7 @@ import { errorText, longDate, rupiah, shortDate } from '../lib/format';
 import { Alert, Button, ChoicePills, Field, PageHeader, PatientCell, Status } from '../components/ui';
 import DataTable from '../components/DataTable';
 
-const EMPTY_FORM = { id_kunjungan: '', total_biaya: 150000, metode: 'Tunai' };
+const EMPTY_FORM = { id_kunjungan: '', total_biaya: '', metode: 'Tunai' };
 const METHODS = ['Tunai', 'Transfer', 'Debit', 'BPJS', 'Asuransi'].map((value) => ({ value, label: value }));
 
 const COLUMNS = [
@@ -89,7 +89,7 @@ export default function KasirPage({ user }) {
             </select>
           </Field>
           <Field label="Total biaya (Rp)">
-            <input type="number" min="0" className="field data text-xl! min-h-14! font-semibold" value={form.total_biaya || ''} onChange={(e) => setForm({ ...form, total_biaya: Number(e.target.value) })} required />
+            <input type="number" min="1" className="field data text-xl! min-h-14! font-semibold" placeholder="Contoh: 150000" value={form.total_biaya || ''} onChange={(e) => setForm({ ...form, total_biaya: Number(e.target.value) || '' })} required />
           </Field>
           <ChoicePills legend="Metode pembayaran" name="metode" options={METHODS} value={form.metode} onChange={(v) => setForm({ ...form, metode: v })} />
           {error && <Alert>{error}</Alert>}

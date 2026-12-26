@@ -45,11 +45,10 @@ export default function FarmasiPage() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ id_obat: null, jumlah: 1, aturan_pakai: '3 x 1 sesudah makan' });
+  const [form, setForm] = useState({ id_obat: '', jumlah: '', aturan_pakai: '' });
 
   const selectedResep = chosenResep ?? resep.data.at(-1)?.id_resep ?? 1;
   const detail = useResource(`/farmasi/resep/${selectedResep}/detail`);
-  const idObat = form.id_obat ?? obat.data[0]?.id_obat;
   const activeResep = resep.data.find((r) => r.id_resep === selectedResep);
   const scale = Math.max(200, ...obat.data.map((o) => o.stok));
   const total = detail.data.reduce((sum, d) => sum + d.jumlah * Number(d.harga), 0);
@@ -66,7 +65,7 @@ export default function FarmasiPage() {
     setError('');
     setBusy(true);
     try {
-      const res = await api.post('/farmasi/resep/detail', { ...form, id_resep: selectedResep, id_obat: idObat });
+      const res = await api.post('/farmasi/resep/detail', { ...form, id_resep: selectedResep });
       toast(res.data.message);
       await reload();
     } catch (err) {
@@ -100,7 +99,7 @@ export default function FarmasiPage() {
           {obat.error && <LoadError onRetry={obat.reload} />}
           <ul className="space-y-1">
             {obat.data.map((o) => (
-              <StockRow key={o.id_obat} item={o} scale={scale} selected={o.id_obat === idObat} onSelect={() => update({ id_obat: o.id_obat })} />
+              <StockRow key={o.id_obat} item={o} scale={scale} selected={o.id_obat === form.id_obat} onSelect={() => update({ id_obat: o.id_obat })} />
             ))}
           </ul>
         </section>
@@ -143,15 +142,16 @@ export default function FarmasiPage() {
             <h3 className="text-lg font-bold">Tambah obat</h3>
             <div className="grid sm:grid-cols-[1.4fr_110px_1.4fr] gap-5">
               <Field label="Obat">
-                <select className="field" value={idObat ?? ''} onChange={(e) => update({ id_obat: Number(e.target.value) })} required>
+                <select className="field" value={form.id_obat} onChange={(e) => update({ id_obat: Number(e.target.value) || '' })} required>
+                  <option value="">Pilih obat</option>
                   {obat.data.map((o) => <option key={o.id_obat} value={o.id_obat}>{o.nama_obat} (sisa {o.stok})</option>)}
                 </select>
               </Field>
               <Field label="Jumlah">
-                <input type="number" min="1" className="field data" value={form.jumlah || ''} onChange={(e) => update({ jumlah: Number(e.target.value) })} required />
+                <input type="number" min="1" className="field data" placeholder="Mis. 10" value={form.jumlah || ''} onChange={(e) => update({ jumlah: Number(e.target.value) })} required />
               </Field>
               <Field label="Aturan pakai">
-                <input className="field" value={form.aturan_pakai} onChange={(e) => update({ aturan_pakai: e.target.value })} required />
+                <input className="field" placeholder="Contoh: 3 x 1 sesudah makan" value={form.aturan_pakai} onChange={(e) => update({ aturan_pakai: e.target.value })} required />
               </Field>
             </div>
             {error && <Alert>{error}</Alert>}

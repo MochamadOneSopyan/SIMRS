@@ -96,6 +96,15 @@
     background-position: right 14px center;
   }
 
+  /* Pilihan kosong ("Pilih pasien") tampil seperti placeholder */
+  select.field:has(option[value=""]:checked) {
+    color: #7C8BA1;
+  }
+
+  select.field option {
+    color: var(--color-ice);
+  }
+
   /* Di dalam panel surface-2, input turun ke warna root supaya tetap terbaca */
   .on-raised .field {
     background-color: var(--color-root);

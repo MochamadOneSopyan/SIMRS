@@ -85,26 +85,26 @@ export default function PasienPage() {
       <Drawer open={open} onClose={() => setOpen(false)} title="Daftarkan pasien">
         <form onSubmit={handleSubmit} className="space-y-5">
           <Field label="Nama lengkap">
-            <input className="field" value={form.nama_pasien} onChange={set('nama_pasien')} required />
+            <input className="field" placeholder="Contoh: Siti Aminah" value={form.nama_pasien} onChange={set('nama_pasien')} required />
           </Field>
           <div className="grid sm:grid-cols-2 gap-5">
             <Field label="No. rekam medis">
-              <input className="field data" placeholder="RM-3001" value={form.no_rm} onChange={set('no_rm')} required />
+              <input className="field data" placeholder="Contoh: RM-3001" value={form.no_rm} onChange={set('no_rm')} required />
             </Field>
             <Field label="Tanggal lahir">
               <input type="date" className="field" max={dateKey()} value={form.tgl_lahir} onChange={set('tgl_lahir')} required />
             </Field>
           </div>
           <Field label="NIK" hint={`${form.nik.length} dari 16 digit`}>
-            <input className="field data" inputMode="numeric" maxLength={16} value={form.nik} onChange={set('nik')} required />
+            <input className="field data" inputMode="numeric" placeholder="16 digit sesuai KTP" maxLength={16} value={form.nik} onChange={set('nik')} required />
           </Field>
           <ChoicePills legend="Jenis kelamin" name="jenis_kelamin" options={GENDERS} value={form.jenis_kelamin} onChange={(v) => setForm({ ...form, jenis_kelamin: v })} />
           <ChoicePills legend="Golongan darah" name="gol_darah" options={BLOOD_TYPES} value={form.gol_darah} onChange={(v) => setForm({ ...form, gol_darah: v })} />
           <Field label="No. HP (opsional)">
-            <input type="tel" className="field data" value={form.no_hp} onChange={set('no_hp')} />
+            <input type="tel" className="field data" placeholder="Contoh: 081234567890" value={form.no_hp} onChange={set('no_hp')} />
           </Field>
           <Field label="Alamat (opsional)">
-            <textarea rows={2} className="field" value={form.alamat} onChange={set('alamat')} />
+            <textarea rows={2} className="field" placeholder="Contoh: Jl. Merdeka No. 10, Bogor" value={form.alamat} onChange={set('alamat')} />
           </Field>
           {error && <Alert>{error}</Alert>}
           <Button type="submit" busy={busy} className="w-full">Daftarkan pasien</Button>

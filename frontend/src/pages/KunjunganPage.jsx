@@ -72,7 +72,7 @@ export default function KunjunganPage() {
             <ChoicePills legend="Jenis kunjungan" name="jenis_kunjungan" options={KINDS} value={form.jenis_kunjungan} onChange={(v) => setForm({ ...form, jenis_kunjungan: v })} />
           </div>
           <Field label="Keluhan utama">
-            <textarea rows={3} className="field" value={form.keluhan} onChange={(e) => setForm({ ...form, keluhan: e.target.value })} required />
+            <textarea rows={3} className="field" placeholder="Contoh: demam dan sakit kepala sejak 3 hari" value={form.keluhan} onChange={(e) => setForm({ ...form, keluhan: e.target.value })} required />
           </Field>
           {error && <Alert>{error}</Alert>}
           <Button type="submit" busy={busy} className="w-full">Daftarkan kunjungan</Button>

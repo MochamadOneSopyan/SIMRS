@@ -17,7 +17,7 @@ export default function LandingLogin({ onLoginSuccess }) {
   const traceRef = useRef(null);
   const headlineRef = useRef(null);
 
-  const [username, setUsername] = useState('widi_admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -87,7 +87,7 @@ export default function LandingLogin({ onLoginSuccess }) {
             <form onSubmit={handleLogin} className="space-y-5">
               {error && <Alert>{error}</Alert>}
               <Field label="Username">
-                <input className="field" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+                <input className="field" autoComplete="username" placeholder="Contoh: widi_admin" value={username} onChange={(e) => setUsername(e.target.value)} required />
               </Field>
               <div className="relative">
                 <Field label="Password">
@@ -95,6 +95,7 @@ export default function LandingLogin({ onLoginSuccess }) {
                     className="field pr-14!"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
+                    placeholder="Masukkan password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required

@@ -134,13 +134,13 @@ export default function RekamMedisPage() {
             </select>
           </Field>
           <Field label="Diagnosa">
-            <input className="field" value={form.diagnosa} onChange={(e) => setForm({ ...form, diagnosa: e.target.value })} required />
+            <input className="field" placeholder="Contoh: ISPA ringan" value={form.diagnosa} onChange={(e) => setForm({ ...form, diagnosa: e.target.value })} required />
           </Field>
           <Field label="Tindakan (opsional)">
-            <textarea rows={2} className="field" value={form.tindakan} onChange={(e) => setForm({ ...form, tindakan: e.target.value })} />
+            <textarea rows={2} className="field" placeholder="Contoh: pemeriksaan fisik dan EKG" value={form.tindakan} onChange={(e) => setForm({ ...form, tindakan: e.target.value })} />
           </Field>
           <Field label="Catatan (opsional)">
-            <textarea rows={3} className="field" value={form.catatan} onChange={(e) => setForm({ ...form, catatan: e.target.value })} />
+            <textarea rows={3} className="field" placeholder="Contoh: kontrol ulang jika belum membaik dalam 3 hari" value={form.catatan} onChange={(e) => setForm({ ...form, catatan: e.target.value })} />
           </Field>
           {error && <Alert>{error}</Alert>}
           <Button type="submit" busy={busy} className="w-full">Simpan dan selesaikan kunjungan</Button>
