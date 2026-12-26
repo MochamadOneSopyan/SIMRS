@@ -1,72 +1,151 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { PenLine, Search } from 'lucide-react';
 import api from '../services/api';
+import { useResource } from '../lib/useResource';
+import { useToast } from '../lib/toast';
+import { errorText, longDate, shortDate } from '../lib/format';
+import { Alert, Button, Drawer, Field, LoadError, PageHeader } from '../components/ui';
+
+const EMPTY_FORM = { id_kunjungan: '', diagnosa: '', tindakan: '', catatan: '' };
+
+function Entry({ label, children }) {
+  return (
+    <div className="py-5 border-t border-surface-3">
+      <dt className="text-[15px] text-muted">{label}</dt>
+      <dd className="mt-1 text-lg leading-relaxed max-w-[60ch]">{children || 'Tidak diisi'}</dd>
+    </div>
+  );
+}
 
 export default function RekamMedisPage() {
-  const [rekam, setRekam] = useState([]);
-  const [kunjungan, setKunjungan] = useState([]);
-  const [notif, setNotif] = useState('');
-  const [form, setForm] = useState({ id_kunjungan: '', diagnosa: '', tindakan: '', catatan: '' });
+  const rekam = useResource('/rekam-medis');
+  const kunjungan = useResource('/kunjungan/laporan');
+  const toast = useToast();
+  const [selectedId, setSelectedId] = useState(null);
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(EMPTY_FORM);
 
-  const loadData = () => {
-    api.get('/rekam-medis').then((r) => setRekam(r.data));
-    api.get('/kunjungan/laporan').then((r) => setKunjungan(r.data));
+  const articleRef = useRef(null);
+
+  // Di layar kecil detail berada di atas daftar, jadi bawa pengguna ke sana
+  const handleSelect = (id) => {
+    setSelectedId(id);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      articleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
-  useEffect(() => { loadData(); }, []);
+
+  const needle = query.trim().toLowerCase();
+  const rows = rekam.data.filter((r) => `${r.nama_pasien} ${r.no_rm} ${r.diagnosa}`.toLowerCase().includes(needle));
+  const selected = rows.find((r) => r.id_rekam === selectedId) || rows[0];
+
+  // Satu kunjungan hanya boleh punya satu rekam medis
+  const recorded = new Set(rekam.data.map((r) => r.id_kunjungan));
+  const waiting = kunjungan.data.filter((k) => !recorded.has(k.id_kunjungan));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setNotif('');
+    setError('');
+    setBusy(true);
     try {
-      await api.post('/rekam-medis', form);
-      setForm({ id_kunjungan: '', diagnosa: '', tindakan: '', catatan: '' });
-      loadData();
+      const res = await api.post('/rekam-medis', form);
+      toast(res.data.message);
+      setForm(EMPTY_FORM);
+      setSelectedId(null);
+      setQuery('');
+      setOpen(false);
+      rekam.reload();
+      kunjungan.reload();
     } catch (err) {
-      setNotif(err.response?.data?.message || 'Gagal menyimpan rekam medis');
+      setError(errorText(err, 'Rekam medis belum tersimpan. Coba lagi.'));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <h2 className="text-3xl font-bold">Rekam Medis Pasien (1-to-1)</h2>
-      {notif && <div className="p-3 rounded-2xl bg-[#FF6B00]/15 text-[#FF6B00] text-sm">{notif}</div>}
+    <div>
+      <PageHeader title="Rekam medis">
+        <Button onClick={() => setOpen(true)}><PenLine className="size-[18px]" /> Tulis rekam medis</Button>
+      </PageHeader>
 
-      <form onSubmit={handleSubmit} className="m3-card p-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-        <select value={form.id_kunjungan} onChange={(e) => setForm({ ...form, id_kunjungan: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required>
-          <option value="">-- Pilih Kunjungan --</option>
-          {kunjungan.map((k) => <option key={k.id_kunjungan} value={k.id_kunjungan}>#{k.id_kunjungan} - {k.nama_pasien}</option>)}
-        </select>
-        <input placeholder="Diagnosa Dokter" value={form.diagnosa} onChange={(e) => setForm({ ...form, diagnosa: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required />
-        <input placeholder="Tindakan Medis" value={form.tindakan} onChange={(e) => setForm({ ...form, tindakan: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" />
-        <input placeholder="Catatan Tambahan" value={form.catatan} onChange={(e) => setForm({ ...form, catatan: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" />
-        <button type="submit" className="md:col-span-4 py-3 rounded-full bg-[#007BFF] hover:bg-blue-600 text-white font-semibold glow-blue cursor-pointer">
-          Simpan Rekam Medis & Selesaikan Kunjungan
-        </button>
-      </form>
+      {rekam.error ? (
+        <div className="panel"><LoadError onRetry={rekam.reload} /></div>
+      ) : (
+        <div className="grid lg:grid-cols-[340px_minmax(0,1fr)] gap-5 items-start">
+          <section className="panel p-3 lg:order-none order-2">
+            <div className="relative p-2">
+              <Search className="size-4 text-muted absolute left-6 top-[23px] pointer-events-none" />
+              <input type="search" aria-label="Cari pasien atau diagnosa" placeholder="Cari pasien atau diagnosa" value={query} onChange={(e) => setQuery(e.target.value)} className="field pl-11! rounded-full!" />
+            </div>
+            <ul className="lg:max-h-[calc(100vh-15rem)] overflow-y-auto">
+              {rows.map((r) => {
+                const isActive = selected?.id_rekam === r.id_rekam;
+                return (
+                  <li key={r.id_rekam}>
+                    <button
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleSelect(r.id_rekam)}
+                      className={`w-full px-4 py-3 rounded-2xl text-left transition ${isActive ? 'bg-surface-3' : 'hover:bg-surface-2'}`}
+                    >
+                      <span className="flex justify-between gap-3">
+                        <span className="font-semibold">{r.nama_pasien}</span>
+                        <span className="text-sm text-muted whitespace-nowrap">{shortDate(r.tgl_kunjungan)}</span>
+                      </span>
+                      <span className="block text-[15px] text-muted truncate">{r.diagnosa}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {!rekam.loading && rows.length === 0 && (
+              <p className="px-4 py-8 text-center text-[15px] text-muted">
+                {needle ? 'Tidak ada rekam medis yang cocok.' : 'Belum ada rekam medis.'}
+              </p>
+            )}
+          </section>
 
-      <div className="m3-card p-6 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-800 text-slate-400 text-xs uppercase">
-              <th className="py-3 px-4">No. RM</th>
-              <th className="py-3 px-4">Pasien</th>
-              <th className="py-3 px-4">Dokter</th>
-              <th className="py-3 px-4">Diagnosa</th>
-              <th className="py-3 px-4">Tindakan</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rekam.map((r) => (
-              <tr key={r.id_rekam} className="border-b border-slate-800/50">
-                <td className="py-3 px-4 font-mono text-[#007BFF]">{r.no_rm}</td>
-                <td className="py-3 px-4 font-medium">{r.nama_pasien}</td>
-                <td className="py-3 px-4">{r.nama_dokter}</td>
-                <td className="py-3 px-4 text-emerald-400">{r.diagnosa}</td>
-                <td className="py-3 px-4">{r.tindakan}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          {selected && (
+            <article ref={articleRef} className="scroll-mt-20 panel p-6 sm:p-9 lg:sticky lg:top-8" aria-live="polite">
+              <p className="text-[15px] text-muted">
+                {selected.nama_pasien}, <span className="data">{selected.no_rm}</span>
+              </p>
+              <h2 className="mt-2 mb-8 text-3xl sm:text-[2.75rem] leading-[1.1] font-extrabold">{selected.diagnosa}</h2>
+              <dl>
+                <Entry label="Tindakan">{selected.tindakan}</Entry>
+                <Entry label="Catatan dokter">{selected.catatan}</Entry>
+                <Entry label="Diperiksa oleh">{selected.nama_dokter}, {longDate(selected.tgl_kunjungan)}</Entry>
+              </dl>
+            </article>
+          )}
+        </div>
+      )}
+
+      <Drawer open={open} onClose={() => setOpen(false)} title="Tulis rekam medis">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <Field label="Kunjungan" hint={waiting.length === 0 ? 'Semua kunjungan sudah punya rekam medis. Daftarkan kunjungan baru lebih dulu.' : 'Hanya kunjungan yang belum punya rekam medis.'}>
+            <select className="field" value={form.id_kunjungan} onChange={(e) => setForm({ ...form, id_kunjungan: e.target.value })} required>
+              <option value="">Pilih kunjungan</option>
+              {waiting.map((k) => <option key={k.id_kunjungan} value={k.id_kunjungan}>{k.nama_pasien}, {k.nama_poli} ({shortDate(k.tgl_kunjungan)})</option>)}
+            </select>
+          </Field>
+          <Field label="Diagnosa">
+            <input className="field" value={form.diagnosa} onChange={(e) => setForm({ ...form, diagnosa: e.target.value })} required />
+          </Field>
+          <Field label="Tindakan (opsional)">
+            <textarea rows={2} className="field" value={form.tindakan} onChange={(e) => setForm({ ...form, tindakan: e.target.value })} />
+          </Field>
+          <Field label="Catatan (opsional)">
+            <textarea rows={3} className="field" value={form.catatan} onChange={(e) => setForm({ ...form, catatan: e.target.value })} />
+          </Field>
+          {error && <Alert>{error}</Alert>}
+          <Button type="submit" busy={busy} className="w-full">Simpan dan selesaikan kunjungan</Button>
+        </form>
+      </Drawer>
     </div>
   );
 }

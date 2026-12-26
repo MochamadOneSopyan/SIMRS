@@ -1,100 +1,115 @@
-import { useEffect, useState } from 'react';
-import { UserPlus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { UserPlus } from 'lucide-react';
 import api from '../services/api';
+import { useResource } from '../lib/useResource';
+import { useToast } from '../lib/toast';
+import { age, dateKey, errorText } from '../lib/format';
+import { Alert, Button, ChoicePills, ConfirmButton, Drawer, Field, PageHeader, PatientCell } from '../components/ui';
+import DataTable from '../components/DataTable';
+
+const EMPTY_FORM = {
+  no_rm: '', nik: '', nama_pasien: '', tgl_lahir: '',
+  jenis_kelamin: 'L', gol_darah: 'O', alamat: '', no_hp: ''
+};
+
+const GENDERS = [{ value: 'L', label: 'Laki-laki' }, { value: 'P', label: 'Perempuan' }];
+const BLOOD_TYPES = [
+  { value: 'A', label: 'A' }, { value: 'B', label: 'B' }, { value: 'AB', label: 'AB' },
+  { value: 'O', label: 'O' }, { value: '-', label: 'Belum tahu' }
+];
 
 export default function PasienPage() {
-  const [pasien, setPasien] = useState([]);
-  const [notif, setNotif] = useState(null);
-  const [form, setForm] = useState({
-    no_rm: '', nik: '', nama_pasien: '', tgl_lahir: '',
-    jenis_kelamin: 'L', gol_darah: 'O', alamat: '', no_hp: ''
-  });
+  const pasien = useResource('/pasien');
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState(EMPTY_FORM);
 
-  const loadData = () => api.get('/pasien').then((res) => setPasien(res.data));
-  useEffect(() => { loadData(); }, []);
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+    setBusy(true);
     try {
       const res = await api.post('/pasien', form);
-      setNotif({ type: 'ok', text: res.data.message });
-      setForm({ no_rm: '', nik: '', nama_pasien: '', tgl_lahir: '', jenis_kelamin: 'L', gol_darah: 'O', alamat: '', no_hp: '' });
-      loadData();
+      toast(res.data.message);
+      setForm(EMPTY_FORM);
+      setOpen(false);
+      pasien.reload();
     } catch (err) {
-      setNotif({ type: 'err', text: err.response?.data?.message || 'Gagal menyimpan' });
+      setError(errorText(err, 'Data pasien belum tersimpan. Coba lagi.'));
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleDelete = async (id) => {
     try {
       const res = await api.delete(`/pasien/${id}`);
-      setNotif({ type: 'ok', text: res.data.message });
-      loadData();
+      toast(res.data.message);
+      await pasien.reload();
     } catch (err) {
-      setNotif({ type: 'err', text: err.response?.data?.message || 'Gagal menghapus' });
+      toast(errorText(err, 'Pasien belum terhapus. Coba lagi.'), 'error');
     }
   };
 
+  const columns = [
+    { label: 'Pasien', render: (p) => <PatientCell name={p.nama_pasien} rm={p.no_rm} /> },
+    { label: 'NIK', render: (p) => <span className="data text-sm">{p.nik}</span> },
+    { label: 'Umur', className: 'whitespace-nowrap', render: (p) => `${age(p.tgl_lahir)} th, ${p.jenis_kelamin === 'L' ? 'laki-laki' : 'perempuan'}` },
+    { label: 'Gol. darah', render: (p) => <span className="font-semibold">{p.gol_darah}</span> },
+    { label: 'No. HP', render: (p) => <span className="data text-sm">{p.no_hp || '-'}</span> },
+    { label: 'Alamat', className: 'md:max-w-64', render: (p) => p.alamat || '-' },
+    { label: '', className: 'num', render: (p) => <ConfirmButton label="Hapus" confirmLabel="Ya, hapus" onConfirm={() => handleDelete(p.id_pasien)} /> },
+  ];
+
   return (
-    <div className="space-y-6">
-      <h2 className="text-3xl font-bold">Manajemen Data Pasien</h2>
+    <div>
+      <PageHeader title="Pasien">
+        <Button onClick={() => setOpen(true)}><UserPlus className="size-[18px]" /> Daftarkan pasien</Button>
+      </PageHeader>
 
-      {notif && (
-        <div className={`p-4 rounded-2xl text-sm ${notif.type === 'err' ? 'bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30' : 'bg-emerald-500/15 text-emerald-400'}`}>
-          {notif.text}
-        </div>
-      )}
+      <DataTable
+        title="Semua pasien"
+        resource={pasien}
+        rowKey="id_pasien"
+        columns={columns}
+        searchLabel="Cari nama, RM, atau NIK"
+        searchText={(p) => `${p.nama_pasien} ${p.no_rm} ${p.nik}`}
+        filter={{ options: ['Laki-laki', 'Perempuan'], match: (p) => (p.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan') }}
+        empty="Belum ada pasien. Daftarkan pasien pertama dari tombol di atas."
+      />
 
-      <form onSubmit={handleSubmit} className="m3-card p-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-        <input placeholder="No. RM (cth: RM-3001)" value={form.no_rm} onChange={(e) => setForm({ ...form, no_rm: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required />
-        <input placeholder="NIK (16 Digit)" maxLength={16} value={form.nik} onChange={(e) => setForm({ ...form, nik: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required />
-        <input placeholder="Nama Lengkap" value={form.nama_pasien} onChange={(e) => setForm({ ...form, nama_pasien: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required />
-        <input type="date" value={form.tgl_lahir} onChange={(e) => setForm({ ...form, tgl_lahir: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" required />
-        <select value={form.jenis_kelamin} onChange={(e) => setForm({ ...form, jenis_kelamin: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm">
-          <option value="L">Laki-laki</option>
-          <option value="P">Perempuan</option>
-        </select>
-        <select value={form.gol_darah} onChange={(e) => setForm({ ...form, gol_darah: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm">
-          <option value="A">Gol. A</option><option value="B">Gol. B</option>
-          <option value="AB">Gol. AB</option><option value="O">Gol. O</option><option value="-">-</option>
-        </select>
-        <input placeholder="No. HP" value={form.no_hp} onChange={(e) => setForm({ ...form, no_hp: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" />
-        <input placeholder="Alamat" value={form.alamat} onChange={(e) => setForm({ ...form, alamat: e.target.value })} className="px-4 py-2.5 rounded-2xl bg-[#090B10] border border-slate-800 text-sm" />
-        <button type="submit" className="md:col-span-4 py-3 rounded-full bg-[#007BFF] hover:bg-blue-600 text-white font-semibold flex items-center justify-center gap-2 glow-blue cursor-pointer">
-          <UserPlus className="w-4 h-4" /> Daftarkan Pasien Baru
-        </button>
-      </form>
-
-      <div className="m3-card p-6 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-800 text-slate-400 text-xs uppercase">
-              <th className="py-3 px-4">No. RM</th>
-              <th className="py-3 px-4">NIK</th>
-              <th className="py-3 px-4">Nama Pasien</th>
-              <th className="py-3 px-4">JK / Gol</th>
-              <th className="py-3 px-4">No. HP</th>
-              <th className="py-3 px-4">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pasien.map((p) => (
-              <tr key={p.id_pasien} className="border-b border-slate-800/50">
-                <td className="py-3 px-4 font-mono text-[#007BFF]">{p.no_rm}</td>
-                <td className="py-3 px-4 font-mono text-xs">{p.nik}</td>
-                <td className="py-3 px-4 font-medium">{p.nama_pasien}</td>
-                <td className="py-3 px-4">{p.jenis_kelamin} / {p.gol_darah}</td>
-                <td className="py-3 px-4">{p.no_hp}</td>
-                <td className="py-3 px-4">
-                  <button onClick={() => handleDelete(p.id_pasien)} className="text-[#FF6B00] hover:underline flex items-center gap-1 text-xs cursor-pointer">
-                    <Trash2 className="w-3.5 h-3.5" /> Hapus
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Drawer open={open} onClose={() => setOpen(false)} title="Daftarkan pasien">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <Field label="Nama lengkap">
+            <input className="field" value={form.nama_pasien} onChange={set('nama_pasien')} required />
+          </Field>
+          <div className="grid sm:grid-cols-2 gap-5">
+            <Field label="No. rekam medis">
+              <input className="field data" placeholder="RM-3001" value={form.no_rm} onChange={set('no_rm')} required />
+            </Field>
+            <Field label="Tanggal lahir">
+              <input type="date" className="field" max={dateKey()} value={form.tgl_lahir} onChange={set('tgl_lahir')} required />
+            </Field>
+          </div>
+          <Field label="NIK" hint={`${form.nik.length} dari 16 digit`}>
+            <input className="field data" inputMode="numeric" maxLength={16} value={form.nik} onChange={set('nik')} required />
+          </Field>
+          <ChoicePills legend="Jenis kelamin" name="jenis_kelamin" options={GENDERS} value={form.jenis_kelamin} onChange={(v) => setForm({ ...form, jenis_kelamin: v })} />
+          <ChoicePills legend="Golongan darah" name="gol_darah" options={BLOOD_TYPES} value={form.gol_darah} onChange={(v) => setForm({ ...form, gol_darah: v })} />
+          <Field label="No. HP (opsional)">
+            <input type="tel" className="field data" value={form.no_hp} onChange={set('no_hp')} />
+          </Field>
+          <Field label="Alamat (opsional)">
+            <textarea rows={2} className="field" value={form.alamat} onChange={set('alamat')} />
+          </Field>
+          {error && <Alert>{error}</Alert>}
+          <Button type="submit" busy={busy} className="w-full">Daftarkan pasien</Button>
+        </form>
+      </Drawer>
     </div>
   );
 }
